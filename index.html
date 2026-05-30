@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>SUPER MARIO RUNNER</title>
+    <script src="https://q5js.org/q5.js"></script>
+    <script src="https://p5play.org/v3/planck.min.js"></script>
+    <script src="https://p5play.org/v3/p5play.js"></script>
+
+    <script>
+        let eroe, fungo, traguardo;
+        let nemici = [];
+        let blocchi = [];
+        let pavimenti = [];
+        let ostacoli = [];
+        let creaLivello, resetLivello;
+
+        let statoGioco = "Menu";
+        let imgMenu, imgGameOver, imgVittoria, imgSfondo, imgTuboBasso, imgTuboAlto, imgMattone, imgBlocco, imgBloccoPreso, imgMattoncini, imgFungo, imgMarioPiccolo, imgMarioGrande, imgGoomba, aniGoomba, imgPalo, imgBandiera;
+        let maxCameraX = 0;
+
+        function drawGradino(cx, cy, h) {
+            let x = cx - 20;
+            let topY = cy - h / 2;
+            for (let i = 0; i < h; i += 40) {
+                image(imgMattone, x, topY + i, 40, 40);
+            }
+        }
+
+        function preload() {
+            imgMenu      = loadImage("img/fatte meglio/schermata start.png");
+            imgGameOver  = loadImage("img/fatte meglio/schermata game over.png");
+            imgVittoria  = loadImage("img/fatte meglio/schermata vittoria.png");
+            imgSfondo    = loadImage("img/fatte meglio/sfondo di gioco.png");
+            imgTuboBasso = loadImage("img/fatte meglio/Tubo Basso Texture.png", img => img.resize(60, 80));
+            imgTuboAlto  = loadImage("img/fatte meglio/Tubo Alto Texture.png", img => img.resize(60, 120));
+            imgMattone   = loadImage("img/fatte meglio/Mattone Texture OK.jpg", img => img.resize(40, 40));
+            imgBlocco    = loadImage("img/fatte meglio/BloccoSorpresa Texture OK.jpg", img => img.resize(40, 40));
+            imgBloccoPreso = loadImage("img/fatte meglio/BloccoPreso Texture OK.jpg", img => img.resize(40, 40));
+            imgMattoncini  = loadImage("img/fatte meglio/Mattoncini Texture.png");
+            imgFungo       = loadImage("img/fatte meglio/Fungo Texture OK.png", img => img.resize(25, 25));
+            imgMarioPiccolo = loadImage("img/fatte meglio/Sprite Mario piccolo.png");
+            imgMarioGrande  = loadImage("img/fatte meglio/Sprite Mario grande.png");
+            imgGoomba       = loadImage("img/fatte meglio/Goomba Sprite OK.png");
+            aniGoomba       = loadAni("img/fatte meglio/Goomba Sprite OK.png", { width: 455, height: 569, frames: [0, 1] });
+            imgPalo         = loadImage("img/fatte meglio/Palo Bandiera Texture.png");
+            imgBandiera     = loadImage("img/fatte meglio/Bandiera Texture.png");
+        }
+
+        function setup() {
+            new Canvas(830, 450);
+            document.getElementById("gioco-container").appendChild(document.querySelector("canvas"));
+            world.gravity.y = 15;
+
+            // In p5play Sprite esiste solo dopo new Canvas(), quindi le classi stanno qui.
+            class Mario extends Sprite {
+                constructor() {
+                    super(100, 285, 30, 30, DYN);
+                    this.rotationLock = true;
+                    this.friction = 0;
+                    this.bounciness = 0;
+                    this.color = "transparent";
+                    this.stroke = "transparent";
+                    this.visible = false;
+                    this.statoDimensione = "Piccolo";
+                    this.invincibile = false;
+                    this._frameTimer = 0;
+                    this._frame = 0;
+                    this._mirrorX = false;
+                }
+
+                disegna() {
+                    const framesP = [
+                        [0, 0, 111, 143],
+                        [112, 0, 134, 143],
+                        [248, 0, 99, 143],
+                        [349, 0, 116, 143],
+                        [467, 0, 142, 143]
+                    ];
+                    const framesG = [
+                        [0, 0, 272, 530],
+                        [273, 0, 267, 530],
+                        [541, 0, 238, 530],
+                        [780, 0, 282, 530],
+                        [1063, 0, 260, 530]
+                    ];
+
+                    let grande = this.statoDimensione === "Grande";
+                    let frames = grande ? framesG : framesP;
+                    let imgSheet = grande ? imgMarioGrande : imgMarioPiccolo;
+                    let f = frames[this._frame];
+                    let w = grande ? 40 : 30;
+                    let h = grande ? 60 : 30;
+
+                    push();
+                    translate(this.x, this.y);
+                    if (this._mirrorX) scale(-1, 1);
+                    image(imgSheet, -w / 2, -h / 2, w, h, f[0], f[1], f[2], f[3]);
+                    pop();
+                }
+
+                movimento() {
+                    let inAria = Math.abs(this.vel.y) > 0.5;
+
+                    if (kb.presses("space") && !inAria) {
+                        this.bearing = -90;
+                        this.applyForce(600);
+                    }
+
+                    if (kb.pressing("a")) {
+                        this.vel.x = -3.7;
+                        this._mirrorX = true;
+                    } else if (kb.pressing("d")) {
+                        this.vel.x = 3.7;
+                        this._mirrorX = false;
+                    } else {
+                        this.vel.x = 0;
+                    }
+
+                    if (inAria) {
+                        this._frame = 4;
+                    } else if (Math.abs(this.vel.x) > 0) {
+                        this._frameTimer++;
+                        if (this._frameTimer >= 8) {
+                            this._frameTimer = 0;
+                            this._frame = (this._frame === 0 || this._frame === 4) ? 1
+                                : this._frame === 1 ? 2
+                                : this._frame === 2 ? 3
+                                : 1;
+                        }
+                    } else {
+                        this._frame = 0;
+                        this._frameTimer = 0;
+                    }
+
+                    this.rotationLock = true;
+                }
+
+                diventaGrande() {
+                    this.statoDimensione = "Grande";
+                    this.width = 40;
+                    this.height = 60;
+                    this.y -= 15;
+                }
+
+                diventaPiccolo() {
+                    this.statoDimensione = "Piccolo";
+                    this.width = 30;
+                    this.height = 30;
+                    this.invincibile = true;
+                    setTimeout(() => { this.invincibile = false; }, 2000);
+                }
+
+                muori() {
+                    statoGioco = "GameOver";
+                }
+            }
+
+            class Nemico extends Sprite {
+                constructor(x, y) {
+                    super(x, y, 30, 30, "d");
+                    this.color = "transparent";
+                    this.stroke = "transparent";
+                    this.rotationLock = true;
+
+                    this.testa = new Sprite(x, y - 15.5, 16, 1, "d");
+                    this.testa.color = "transparent";
+                    this.testa.stroke = "transparent";
+
+                    this.joint = new GlueJoint(this, this.testa);
+                    this.vivo = true;
+                    this.direzione = -1;
+                }
+
+                muori() {
+                    this.testa.remove();
+                    this.remove();
+                    this.vivo = false;
+                }
+
+                collideTesta(eroe) {
+                    return eroe.collides(this.testa);
+                }
+
+                collideCorpo(eroe) {
+                    return eroe.collides(this) || eroe.colliding(this);
+                }
+
+                movimento() {
+                    if (!this.vivo) return;
+
+                    for (let o of ostacoli) {
+                        if (this.colliding(o)) {
+                            if (o.x < this.x) this.direzione = 1;
+                            else this.direzione = -1;
+                        }
+                    }
+
+                    for (let n of nemici) {
+                        if (n !== this && n.vivo && this.colliding(n)) {
+                            if (n.x < this.x) this.direzione = 1;
+                            else this.direzione = -1;
+                        }
+                    }
+
+                    this.vel.x = 1.2 * this.direzione;
+                }
+            }
+
+            class Goomba extends Nemico {
+                constructor(x, y) {
+                    super(x, y);
+                    this.addAni("cammina", aniGoomba);
+                    this.changeAni("cammina");
+                    this.ani.scale = 0.15;
+                }
+
+                disegna() {}
+            }
+
+            class BloccoSorpresa extends Sprite {
+                constructor(x, y) {
+                    super(x, y, 40, 40, "s");
+                    this.color = "transparent";
+                    this.stroke = "transparent";
+                    this.visible = false;
+
+                    this.sensore = new Sprite(x, y + 20.5, 38, 1, "s");
+                    this.sensore.visible = false;
+                    this.sensore.color = "transparent";
+                    this.sensore.stroke = "transparent";
+
+                    this.contieneFungo = true;
+                }
+
+                rilasciaPowerUp() {
+                    if (this.contieneFungo) {
+                        fungo = new Fungo(this.x, this.y - 40);
+                        this.contieneFungo = false;
+                    }
+                }
+
+                disegna() {
+                    let img = this.contieneFungo ? imgBlocco : imgBloccoPreso;
+                    image(img, this.x - 20, this.y - 20, 40, 40);
+                }
+            }
+
+            class Fungo extends Sprite {
+                constructor(x, y) {
+                    super(x, y, 25, 25, "d");
+                    this.rotationLock = true;
+                    this.color = "transparent";
+                    this.stroke = "transparent";
+                    this.visible = false;
+                    this.preso = false;
+                    this.direzione = 1;
+                }
+
+                disegna() {
+                    if (!this.preso) image(imgFungo, this.x - 15, this.y - 15, 30, 30);
+                }
+
+                muovi() {
+                    for (let o of ostacoli) {
+                        if (this.colliding(o)) {
+                            if (o.x < this.x) this.direzione = 1;
+                            else this.direzione = -1;
+                        }
+                    }
+                    this.vel.x = 2 * this.direzione;
+                }
+
+                gestisciContatto(eroe) {
+                    this.preso = true;
+                    eroe.diventaGrande();
+                    this.remove();
+                }
+            }
+
+            class Ostacolo extends Sprite {
+                constructor(x, y, w, h) {
+                    super(x, y, w, h, "s");
+                    this.color = "transparent";
+                    this.stroke = "transparent";
+                    this.bounciness = 0;
+                }
+            }
+
+            class Traguardo extends Sprite {
+                constructor(x, y) {
+                    super(x, y, 8, 345, "s");
+                    this.sensor = true;
+                    this.color = "transparent";
+                    this.stroke = "transparent";
+                    this.toccato = false;
+                }
+
+                disegna() {
+                    image(imgPalo, this.x - 20, this.y - 172, 40, 345);
+                    image(imgBandiera, this.x - 20 + 17, this.y - 172 - 23, 40, 40);
+                }
+
+                controlla() {
+                    if (!this.toccato && eroe.collides(this)) {
+                        this.toccato = true;
+                        statoGioco = "Vittoria";
+                    }
+                }
+            }
+
+            creaLivello = function() {
+                pavimenti.push(new Sprite(800, 545, 2800, 200, "s"));
+                pavimenti.push(new Sprite(2675, 545, 550, 200, "s"));
+                pavimenti.push(new Sprite(5250, 545, 4300, 200, "s"));
+                for (let p of pavimenti) {
+                    p.color = "transparent";
+                    p.stroke = "transparent";
+                    p.bounciness = 0;
+                }
+
+                ostacoli.push(new Ostacolo(495, 405, 60, 80));
+                ostacoli.push(new Ostacolo(785, 385, 60, 120));
+                ostacoli.push(new Ostacolo(1920, 405, 60, 80));
+                ostacoli.push(new Ostacolo(2900, 405, 60, 80));
+                ostacoli.push(new Ostacolo(3500, 405, 60, 80));
+                ostacoli.push(new Ostacolo(4350, 385, 60, 120));
+
+                ostacoli.push(new Ostacolo(2060, 425, 40, 40));
+                ostacoli.push(new Ostacolo(2100, 405, 40, 80));
+                ostacoli.push(new Ostacolo(2140, 385, 40, 120));
+                ostacoli.push(new Ostacolo(2180, 365, 40, 160));
+
+                ostacoli.push(new Ostacolo(2420, 365, 40, 160));
+                ostacoli.push(new Ostacolo(2460, 385, 40, 120));
+                ostacoli.push(new Ostacolo(2500, 405, 40, 80));
+                ostacoli.push(new Ostacolo(2540, 425, 40, 40));
+
+                ostacoli.push(new Ostacolo(5800, 425, 40, 40));
+                ostacoli.push(new Ostacolo(5840, 405, 40, 80));
+                ostacoli.push(new Ostacolo(5880, 385, 40, 120));
+                ostacoli.push(new Ostacolo(5920, 365, 40, 160));
+                ostacoli.push(new Ostacolo(5960, 345, 40, 200));
+                ostacoli.push(new Ostacolo(6000, 325, 40, 240));
+
+                blocchi.push(new BloccoSorpresa(350, 345));
+                ostacoli.push(new Ostacolo(1090, 345, 40, 40));
+                blocchi.push(new BloccoSorpresa(1090, 225));
+                ostacoli.push(new Ostacolo(3960, 345, 40, 40));
+                ostacoli.push(new Ostacolo(4000, 345, 40, 40));
+                ostacoli.push(new Ostacolo(4040, 345, 40, 40));
+                blocchi.push(new BloccoSorpresa(4000, 225));
+
+                nemici.push(new Goomba(620, 432));
+                let ga = new Goomba(1550, 432); ga.direzione = 1; nemici.push(ga);
+                let gb = new Goomba(1680, 432); gb.direzione = -1; nemici.push(gb);
+                nemici.push(new Goomba(2720, 432));
+                nemici.push(new Goomba(3620, 432));
+                nemici.push(new Goomba(3750, 432));
+                let g1 = new Goomba(4400, 432); g1.direzione = 1; nemici.push(g1);
+                let g2 = new Goomba(4600, 432); g2.direzione = -1; nemici.push(g2);
+                let g3 = new Goomba(4850, 432); g3.direzione = 1; nemici.push(g3);
+                let g4 = new Goomba(5100, 432); g4.direzione = -1; nemici.push(g4);
+
+                traguardo = new Traguardo(6300, 272);
+            };
+
+            resetLivello = function() {
+                let tutti = [...allSprites];
+                for (let s of tutti) s.remove();
+                nemici.length = 0;
+                blocchi.length = 0;
+                pavimenti.length = 0;
+                ostacoli.length = 0;
+                fungo = null;
+                maxCameraX = 0;
+                creaLivello();
+                eroe = new Mario();
+            };
+
+            creaLivello();
+            eroe = new Mario();
+            fungo = null;
+
+            for (let s of allSprites) s.visible = false;
+        }
+
+        function update() {
+            clear();
+            background(220);
+
+            if (statoGioco === "Menu") {
+                camera.off();
+                image(imgMenu, 0, 0, width, height);
+                if (kb.presses("space")) {
+                    for (let s of allSprites) s.visible = true;
+                    for (let b of blocchi) {
+                        b.visible = false;
+                        b.sensore.visible = false;
+                    }
+                    eroe.visible = false;
+                    statoGioco = "InGioco";
+                }
+                camera.on();
+
+            } else if (statoGioco === "InGioco") {
+                let nuovaCameraX = eroe.x + 150;
+                if (nuovaCameraX > maxCameraX) maxCameraX = nuovaCameraX;
+                camera.x = maxCameraX;
+                camera.y = 280;
+
+                camera.off();
+                image(imgSfondo, (-600 - maxCameraX) + width / 2, 0, 8000, 450);
+                camera.on();
+
+                image(imgTuboBasso, 495 - 30, 405 - 40, 60, 80);
+                image(imgTuboAlto, 785 - 30, 385 - 60, 60, 120);
+                image(imgTuboBasso, 1920 - 30, 405 - 40, 60, 80);
+                image(imgTuboBasso, 2900 - 30, 405 - 40, 60, 80);
+                image(imgTuboBasso, 3500 - 30, 405 - 40, 60, 80);
+                image(imgTuboAlto, 4350 - 30, 385 - 60, 60, 120);
+
+                for (let b of blocchi) b.disegna();
+
+                image(imgMattoncini, 1090 - 20, 345 - 20, 40, 40);
+                image(imgMattoncini, 3960 - 20, 345 - 20, 40, 40);
+                image(imgMattoncini, 4000 - 20, 345 - 20, 40, 40);
+                image(imgMattoncini, 4040 - 20, 345 - 20, 40, 40);
+                drawGradino(2060, 425, 40);
+                drawGradino(2100, 405, 80);
+                drawGradino(2140, 385, 120);
+                drawGradino(2180, 365, 160);
+
+                drawGradino(2420, 365, 160);
+                drawGradino(2460, 385, 120);
+                drawGradino(2500, 405, 80);
+                drawGradino(2540, 425, 40);
+
+                drawGradino(5800, 425, 40);
+                drawGradino(5840, 405, 80);
+                drawGradino(5880, 385, 120);
+                drawGradino(5920, 365, 160);
+                drawGradino(5960, 345, 200);
+                drawGradino(6000, 325, 240);
+
+                let bordoSinistro = maxCameraX - width / 2 + eroe.w / 2;
+                if (eroe.x < bordoSinistro) {
+                    eroe.x = bordoSinistro;
+                    eroe.vel.x = 0;
+                }
+
+                eroe.movimento();
+                eroe.disegna();
+
+                for (let n of nemici) {
+                    if (!n.vivo) continue;
+                    n.movimento();
+                    n.disegna();
+                    if (n.collideTesta(eroe)) {
+                        n.muori();
+                        eroe.vel.y = 0;
+                        eroe.bearing = -90;
+                        eroe.applyForce(300);
+                    } else if (n.collideCorpo(eroe) && !eroe.invincibile) {
+                        if (eroe.statoDimensione === "Grande") {
+                            eroe.diventaPiccolo();
+                        } else {
+                            eroe.muori();
+                        }
+                    }
+                }
+
+                for (let b of blocchi) {
+                    if (b.contieneFungo && eroe.collides(b.sensore)) {
+                        b.rilasciaPowerUp();
+                    }
+                }
+
+                if (fungo && !fungo.preso) {
+                    fungo.disegna();
+                    fungo.muovi();
+                    if (eroe.collides(fungo)) {
+                        fungo.gestisciContatto(eroe);
+                    }
+                }
+
+                traguardo.disegna();
+                traguardo.controlla();
+
+                if (eroe.y > 585) {
+                    eroe.muori();
+                }
+
+            } else if (statoGioco === "GameOver") {
+                for (let s of allSprites) s.visible = false;
+                camera.off();
+                image(imgGameOver, 0, 0, width, height);
+                if (kb.presses("space")) {
+                    resetLivello();
+                    statoGioco = "InGioco";
+                }
+                camera.on();
+
+            } else if (statoGioco === "Vittoria") {
+                for (let s of allSprites) s.visible = false;
+                camera.off();
+                image(imgVittoria, 0, 0, width, height);
+                if (kb.presses("space")) {
+                    resetLivello();
+                    statoGioco = "InGioco";
+                }
+                camera.on();
+            }
+        }
+    </script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #1a1a2e;
+            color: #eee;
+            font-family: monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 30px 20px;
+            min-height: 100vh;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            letter-spacing: 4px;
+            color: #e63946;
+            margin-bottom: 6px;
+        }
+
+        .sottotitolo {
+            font-size: 0.9rem;
+            color: #aaa;
+            margin-bottom: 24px;
+            letter-spacing: 2px;
+        }
+
+        #gioco-container {
+            border: 3px solid #e63946;
+            cursor: pointer;
+        }
+
+        .istruzioni {
+            margin-top: 24px;
+            display: flex;
+            gap: 40px;
+            font-size: 0.85rem;
+            color: #ccc;
+        }
+
+        .istruzioni div { text-align: center; }
+        .istruzioni span { color: #e63946; font-weight: bold; }
+
+        .footer {
+            margin-top: 30px;
+            font-size: 0.75rem;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <h1>SUPER MARIO RUNNER</h1>
+
+    <div id="gioco-container"></div>
+
+    <div class="istruzioni">
+        <div><span>A / D</span><br>muoviti</div>
+        <div><span>SPAZIO</span><br>salta</div>
+        <div><span>SALTA</span> sui nemici<br>per eliminarli</div>
+        <div>tocca la <span>BANDIERA</span><br>per vincere</div>
+    </div>
+
+    <p class="footer">fatto con p5play &amp; javascript</p>
+</body>
+</html>
